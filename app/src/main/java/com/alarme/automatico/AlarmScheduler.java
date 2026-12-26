@@ -1,62 +1,61 @@
 package com.alarme.automatico;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import java.util.Calendar;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.os.Build;
 
-public class AlarmScheduler {
+public class AlarmReceiver extends BroadcastReceiver {
 
-    public static void scheduleNext(Context context) {
+    @Override
+    public void onReceive(Context context, Intent intent) {
 
-        Calendar now = Calendar.getInstance();
-        Calendar next = (Calendar) now.clone();
+        boolean ativo = context.getSharedPreferences(
+            "alarme", Context.MODE_PRIVATE
+        ).getBoolean("ativo", false);
 
-        int minute = now.get(Calendar.MINUTE);
+        if (!ativo) return;
 
-        if (minute < 29) {
-            next.set(Calendar.MINUTE, 29);
-        } else if (minute < 59) {
-            next.set(Calendar.MINUTE, 59);
-        } else {
-            next.add(Calendar.HOUR_OF_DAY, 1);
-            next.set(Calendar.MINUTE, 29);
+        String channelId = "alarme_canal";
+
+        NotificationManager manager =
+            (NotificationManager) context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            );
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                channelId,
+                "Alarme automático",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+
+            channel.enableVibration(true);
+            manager.createNotificationChannel(channel);
         }
 
-        next.set(Calendar.SECOND, 0);
-        next.set(Calendar.MILLISECOND, 0);
+        Notification.Builder builder;
 
-        Intent intent = new Intent(context, AlarmReceiver.class);
+        if (Build.VERSION.SDK_INT >= 26) {
+            builder = new Notification.Builder(context, channelId);
+        } else {
+            builder = new Notification.Builder(context);
+            builder.setPriority(Notification.PRIORITY_HIGH);
+        }
 
-        PendingIntent pending = PendingIntent.getBroadcast(
-            context, 100, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT |
-            PendingIntent.FLAG_IMMUTABLE
-        );
+        Notification notification = builder
+            .setContentTitle("ALARME AUTOMÁTICO")
+            .setContentText("Chegou a hora!")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setAutoCancel(true)
+            .setDefaults(Notification.DEFAULT_ALL)
+            .build();
 
-        AlarmManager manager =
-            (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        manager.notify(1, notification);
 
-        manager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            next.getTimeInMillis(),
-            pending
-        );
-    }
-
-    public static void cancel(Context context) {
-        Intent intent = new Intent(context, AlarmReceiver.class);
-
-        PendingIntent pending = PendingIntent.getBroadcast(
-            context, 100, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT |
-            PendingIntent.FLAG_IMMUTABLE
-        );
-
-        AlarmManager manager =
-            (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-
-        manager.cancel(pending);
+        AlarmScheduler.scheduleNext(context);
     }
 }
